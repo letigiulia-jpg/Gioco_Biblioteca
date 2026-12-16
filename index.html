@@ -49,8 +49,8 @@ h1{font-size:1.3rem;margin:4px 0 10px}
 h2{font-size:1.05rem;margin:0 0 8px}
 
 /* Barra di navigazione a schede */
-nav{display:flex;gap:6px;margin-bottom:14px}
-nav button{flex:1;padding:10px 6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+nav{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+nav button{flex:1;min-width:90px;padding:10px 6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
 nav button.on{background:var(--ink);color:var(--bg)}
 
 /* Card, badge di stato e griglie */
@@ -75,7 +75,7 @@ nav button.on{background:var(--ink);color:var(--bg)}
 .minus{padding:16px 18px;border:1px solid var(--line);background:none;color:var(--ink);border-radius:12px;font-size:1.1rem;cursor:pointer}
 button:disabled{opacity:.4;cursor:not-allowed}
 
-/* Tabelle, form e riga registrazione rapida giocatore */
+/* Tabelle, form, riga utente corrente e registrazione rapida */
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse}
 th,td{padding:8px 6px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -83,6 +83,8 @@ th{font-size:.8rem;color:var(--mut);text-transform:uppercase}
 td input{width:76px}
 input,select{font:inherit;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);max-width:100%}
 input[readonly]{opacity:.75;cursor:not-allowed} /* Campo bloccato per i nomi fissi dei collaboratori */
+tr.me td:first-child{font-weight:700}
+tr.other{opacity:.78}
 .f{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .f input{width:100%}
 .row-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -110,21 +112,23 @@ input[readonly]{opacity:.75;cursor:not-allowed} /* Campo bloccato per i nomi fis
 // Configurazione connessione al progetto Supabase
 const SUPABASE_URL = 'https://nedtkvwplzbqraeoqysv.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_jmUpuPlB6IBFPUq5AvH5jQ_vvhbfMyB';
+const STORAGE_PLAYER_KEY = 'gioco_biblioteca_current_player_id';
 
 // Stato applicativo sincronizzato con le tabelle:
 // - classifica: [{ id, giocatore, punti }]
-// - frasi:     [{ id, collaboratore, frase }]  (id=1 -> collaboratore 1, id=2 -> collaboratore 2)
+// - frasi:     [{ id, collaboratore, frase }]
 // - puntate:   [{ id, settimana, giocatore, puntata_c1, puntata_c2, conteggio_c1, conteggio_c2, frase_1, chiusa }]
 let sb = null;
-let players = [];      // Righe ordinate della tabella "classifica"
-let phrases = [];      // Righe ordinate della tabella "frasi"
-let betsRows = [];     // Tutte le righe della tabella "puntate"
-let tab = 'w';         // Scheda attiva: 'w' = Settimana, 'r' = Classifica, 's' = Frasi & Giocatori
-let dirty = false;     // Evita il re-render mentre l'utente sta scrivendo in un campo
-let override = false;  // Permette la modifica manuale delle puntate anche fuori domenica
-let ready = false;     // Stato completamento caricamento iniziale
-let newPlayerName = ''; // Valore temporaneo del campo per aggiungersi come giocatore
-let tt;                // Timer toast
+let players = [];          // Righe ordinate della tabella "classifica"
+let phrases = [];          // Righe ordinate della tabella "frasi"
+let betsRows = [];         // Tutte le righe della tabella "puntate"
+let tab = 'w';             // Scheda attiva: 'w' = Settimana, 'b' = Puntate, 'r' = Classifica, 's' = Frasi & Giocatori
+let currentPlayerId = null;// ID del giocatore selezionato su questo dispositivo (riferimento a classifica.id)
+let dirty = false;         // Evita il re-render mentre l'utente sta digitando in un campo
+let override = false;      // Permette di sbloccare la modifica della propria puntata anche fuori domenica
+let ready = false;         // Stato completamento caricamento iniziale
+let newPlayerName = '';    // Valore temporaneo per aggiungere un nuovo giocatore senza password
+let tt;                    // Timer toast
 
 const $ = s => document.querySelector(s);
 
@@ -193,6 +197,30 @@ async function safe(fn, tableToRefresh) {
   }
 }
 
+// Salva l'identità scelta su questo browser e allinea currentPlayerId ai giocatori esistenti
+function setCurrentPlayer(id) {
+  const numericId = id == null || id === '' ? null : Number(id);
+  currentPlayerId = players.some(p => p.id === numericId) ? numericId : (players[0]?.id ?? null);
+  if (currentPlayerId != null) {
+    localStorage.setItem(STORAGE_PLAYER_KEY, String(currentPlayerId));
+  } else {
+    localStorage.removeItem(STORAGE_PLAYER_KEY);
+  }
+  render();
+}
+
+function syncCurrentPlayerSelection() {
+  const saved = Number(localStorage.getItem(STORAGE_PLAYER_KEY));
+  if (saved && players.some(p => p.id === saved)) {
+    currentPlayerId = saved;
+  } else {
+    currentPlayerId = players[0]?.id ?? null;
+    if (currentPlayerId != null) {
+      localStorage.setItem(STORAGE_PLAYER_KEY, String(currentPlayerId));
+    }
+  }
+}
+
 // Aggiunge un nuovo giocatore nella tabella "classifica" senza password (punti iniziali = 0)
 async function registerPlayer(rawName) {
   const clean = (rawName || '').trim().replace(/\s+/g, ' ');
@@ -205,7 +233,6 @@ async function registerPlayer(rawName) {
     return;
   }
 
-  // Controlla se esiste già un giocatore con lo stesso nome (case-insensitive)
   const exists = players.some(p => (p.giocatore || '').trim().toLowerCase() === clean.toLowerCase());
   if (exists) {
     toast('Questo nome è già presente tra i giocatori.');
@@ -219,6 +246,9 @@ async function registerPlayer(rawName) {
 
   if (ok) {
     newPlayerName = '';
+    // Seleziona automaticamente il nuovo giocatore appena creato su questo dispositivo
+    const created = players.find(p => (p.giocatore || '').trim().toLowerCase() === clean.toLowerCase());
+    if (created) setCurrentPlayer(created.id);
     toast('Benvenuto ' + clean + '! Sei stato aggiunto ai giocatori.');
   }
 }
@@ -274,8 +304,14 @@ async function stepCount(w, which, delta) {
   }
 }
 
-// Salva o aggiorna la puntata di un giocatore (playerId = classifica.id) per la settimana w
+// Salva o aggiorna la puntata SOLO se playerId corrisponde all'utente attualmente selezionato su questo dispositivo
 async function saveBet(w, playerId, inp1, inp2) {
+  if (playerId !== currentPlayerId) {
+    toast('Puoi modificare solo la tua puntata.');
+    render();
+    return;
+  }
+
   const { c1 } = getCollaborators();
   const currentCounts = counts(w);
   const existing = betsRows.find(r => r.settimana === w && r.giocatore === playerId);
@@ -378,11 +414,10 @@ function counterCard(which, w, locked) {
   );
 }
 
-// Vista principale: Settimana corrente, contatori, tabella puntate e chiusura settimana
+// Vista 1: Settimana corrente e contatori live dei 2 collaboratori
 function weekView() {
   const W = weekInfo();
   const w = W.id;
-  const { c1, c2 } = getCollaborators();
   const closed = isWeekClosed(w);
   const locked = W.bet || closed;
   const n = counts(w);
@@ -416,58 +451,6 @@ function weekView() {
     counterCard('c2', w, locked)
   ));
 
-  const canBet = (W.bet || override) && !closed;
-  const tbl = h('table', {},
-    h('thead', {}, h('tr', {},
-      h('th', {}, 'Giocatore'),
-      h('th', {}, c1.collaboratore),
-      h('th', {}, c2.collaboratore),
-      W.bet ? null : h('th', {}, 'Errore')
-    )),
-    h('tbody', {}, players.map(p => {
-      const b = betsRows.find(r => r.settimana === w && r.giocatore === p.id) || {};
-      const ia = h('input', {
-        type: 'number',
-        min: 0,
-        inputmode: 'numeric',
-        value: b.puntata_c1 == null ? '' : b.puntata_c1,
-        disabled: !canBet
-      });
-      const ib = h('input', {
-        type: 'number',
-        min: 0,
-        inputmode: 'numeric',
-        value: b.puntata_c2 == null ? '' : b.puntata_c2,
-        disabled: !canBet
-      });
-      const go = () => saveBet(w, p.id, ia, ib);
-      ia.addEventListener('change', go);
-      ib.addEventListener('change', go);
-
-      const r = rows.find(x => x.playerId === p.id);
-      const isWin = wins.some(x => x.playerId === p.id) && r;
-
-      return h('tr', { class: isWin ? 'win' : '' },
-        h('td', {}, (isWin ? '🏆 ' : '') + p.giocatore),
-        h('td', {}, ia),
-        h('td', {}, ib),
-        W.bet ? null : h('td', {}, r ? String(r.err) : '–')
-      );
-    }))
-  );
-
-  out.push(h('div', { class: 'card' },
-    h('h2', {}, 'Puntate'),
-    h('p', { class: 'mut' }, 'Le puntate si fanno la domenica; il conteggio va da lunedì a sabato. L’errore è la somma delle differenze tra puntata e conteggio per i due collaboratori: vince chi ha meno errore.'),
-    h('div', { class: 'scroll' }, tbl),
-    !W.bet && !closed ? h('p', {},
-      h('label', { class: 'mut' },
-        h('input', { type: 'checkbox', checked: override, onchange: e => { override = e.target.checked; render(); } }),
-        ' Sblocca la modifica delle puntate (correzioni)'
-      )
-    ) : null
-  ));
-
   if (!closed && W.dow === 6) {
     out.push(h('div', { class: 'card' },
       h('button', { class: 'main', onclick: () => closeWeek(w) }, 'Proclama il vincitore della settimana')
@@ -477,7 +460,94 @@ function weekView() {
   return out;
 }
 
-// Vista Classifica: legge direttamente "classifica" ordinata per punti decrescenti
+// Vista 2 dedicata alle Puntate: selezione utente corrente e modifica consentita solo alla propria riga
+function betsView() {
+  const W = weekInfo();
+  const w = W.id;
+  const { c1, c2 } = getCollaborators();
+  const closed = isWeekClosed(w);
+  const n = counts(w);
+  const rows = stand(w, n);
+  const wins = winnersOf(rows);
+
+  const me = players.find(p => p.id === currentPlayerId) || null;
+  const playerSelect = h('select', {
+    onchange: e => setCurrentPlayer(e.target.value)
+  }, players.length
+    ? players.map(p => h('option', { value: String(p.id), selected: p.id === currentPlayerId }, p.giocatore))
+    : [h('option', { value: '' }, 'Nessun giocatore registrato')]
+  );
+
+  const tbl = h('table', {},
+    h('thead', {}, h('tr', {},
+      h('th', {}, 'Giocatore'),
+      h('th', {}, c1.collaboratore),
+      h('th', {}, c2.collaboratore),
+      W.bet ? null : h('th', {}, 'Errore')
+    )),
+    h('tbody', {}, players.map(p => {
+      const isMe = p.id === currentPlayerId;
+      // Solo l'utente selezionato può modificare la propria puntata (la domenica oppure con sblocco attivo)
+      const canEditThisRow = isMe && (W.bet || override) && !closed;
+
+      const b = betsRows.find(r => r.settimana === w && r.giocatore === p.id) || {};
+      const ia = h('input', {
+        type: 'number',
+        min: 0,
+        inputmode: 'numeric',
+        value: b.puntata_c1 == null ? '' : b.puntata_c1,
+        disabled: !canEditThisRow
+      });
+      const ib = h('input', {
+        type: 'number',
+        min: 0,
+        inputmode: 'numeric',
+        value: b.puntata_c2 == null ? '' : b.puntata_c2,
+        disabled: !canEditThisRow
+      });
+
+      const go = () => saveBet(w, p.id, ia, ib);
+      ia.addEventListener('change', go);
+      ib.addEventListener('change', go);
+
+      const r = rows.find(x => x.playerId === p.id);
+      const isWin = wins.some(x => x.playerId === p.id) && r;
+
+      const rowClass = [isWin ? 'win' : '', isMe ? 'me' : 'other'].filter(Boolean).join(' ');
+
+      return h('tr', { class: rowClass },
+        h('td', {}, (isWin ? '🏆 ' : '') + p.giocatore + (isMe ? ' (tu)' : '')),
+        h('td', {}, ia),
+        h('td', {}, ib),
+        W.bet ? null : h('td', {}, r ? String(r.err) : '–')
+      );
+    }))
+  );
+
+  return [
+    h('div', { class: 'card' },
+      h('h2', {}, 'Chi sta giocando'),
+      h('p', { class: 'mut' }, 'Seleziona il tuo nome: potrai compilare o modificare solo la tua riga.'),
+      h('div', { class: 'row-add' },
+        playerSelect,
+        me ? h('span', { class: 'chip' }, 'Attivo: ' + me.giocatore) : null
+      )
+    ),
+    h('div', { class: 'card' },
+      h('h2', {}, 'Puntate – Settimana ' + label(w)),
+      h('p', { class: 'mut' }, 'Le puntate si fanno la domenica; il conteggio va da lunedì a sabato. L’errore è la somma delle differenze tra puntata e conteggio per i due collaboratori: vince chi ha meno errore.'),
+      h('div', { class: 'scroll' }, tbl),
+      !W.bet && !closed && me ? h('p', {},
+        h('label', { class: 'mut' },
+          h('input', { type: 'checkbox', checked: override, onchange: e => { override = e.target.checked; render(); } }),
+          ' Sblocca modifica solo per la mia puntata (' + me.giocatore + ')'
+        )
+      ) : null
+    )
+  ];
+}
+
+// Vista 3: Classifica generale (da "classifica") e storico settimane chiuse
 function rankView() {
   const ordered = [...players].sort((a, b) => (b.punti ?? 0) - (a.punti ?? 0) || a.id - b.id);
   const closedWeeks = [...new Set(betsRows.filter(r => r.chiusa && r.settimana).map(r => r.settimana))]
@@ -491,9 +561,10 @@ function rankView() {
       h('p', { class: 'mut' }, 'Punteggi aggiornati dalla tabella classifica.'),
       h('table', {}, h('tbody', {}, ordered.map((p, idx) => {
         const pts = p.punti ?? 0;
-        return h('tr', {},
+        const isMe = p.id === currentPlayerId;
+        return h('tr', { class: isMe ? 'me' : '' },
           h('td', {}, (idx + 1) + '.'),
-          h('td', {}, p.giocatore),
+          h('td', {}, p.giocatore + (isMe ? ' (tu)' : '')),
           h('td', {}, h('b', {}, pts + (pts === 1 ? ' punto' : ' punti')))
         );
       })))
@@ -516,11 +587,10 @@ function rankView() {
   ];
 }
 
-// Vista Frasi & Giocatori: registrazione rapida senza password + aggiornamento frasi dei 2 collaboratori fissi
+// Vista 4: Registrazione rapida giocatore senza password + aggiornamento frasi dei 2 collaboratori fissi
 function settingsView() {
   const { c1, c2 } = getCollaborators();
 
-  // Input per aggiungersi come giocatore senza password
   const nameInput = h('input', {
     type: 'text',
     maxlength: 40,
@@ -577,7 +647,7 @@ function settingsView() {
   ];
 }
 
-// Renderizza navigazione e vista attiva senza interrompere chi sta digitando
+// Renderizza navigazione a 4 schede e vista attiva senza interrompere la digitazione
 function render() {
   const active = document.activeElement;
   if (active && active.tagName === 'INPUT' && active.type !== 'checkbox' && !active.readOnly && $('#app').contains(active)) {
@@ -586,23 +656,38 @@ function render() {
   }
   dirty = false;
 
+  const menuItems = [
+    ['w', 'Settimana'],
+    ['b', 'Puntate'],
+    ['r', 'Classifica'],
+    ['s', 'Frasi']
+  ];
+
   const nav = $('#nav');
-  nav.replaceChildren(...[['w', 'Settimana'], ['r', 'Classifica'], ['s', 'Frasi & Giocatori']].map(([k, title]) =>
+  nav.replaceChildren(...menuItems.map(([k, title]) =>
     h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; render(); } }, title)
   ));
 
-  const view = tab === 'w' ? weekView() : tab === 'r' ? rankView() : settingsView();
+  const view = tab === 'w'
+    ? weekView()
+    : tab === 'b'
+      ? betsView()
+      : tab === 'r'
+        ? rankView()
+        : settingsView();
+
   $('#app').replaceChildren(...view.flat());
 }
 
 document.addEventListener('focusout', () => setTimeout(() => { if (dirty) render(); }, 150));
 
-// Loader collegati esattamente ai nomi delle tue tabelle su Supabase
+// Loader collegati ai nomi delle tabelle su Supabase
 const loaders = {
   classifica: async () => {
     const { data, error } = await sb.from('classifica').select('id, giocatore, punti').order('id', { ascending: true });
     if (error) throw error;
     players = data || [];
+    syncCurrentPlayerSelection();
   },
   frasi: async () => {
     const { data, error } = await sb.from('frasi').select('id, collaboratore, frase').order('id', { ascending: true });
