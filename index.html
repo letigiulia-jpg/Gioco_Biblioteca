@@ -1,149 +1,617 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
+<!-- Codifica caratteri e viewport responsive (inclusi notch/safe-area su mobile) -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Scommesse della settimana</title>
 <meta name="claude:search" content="Tracker condiviso per scommesse tra amici: quattro giocatori puntano la domenica quante volte due colleghi ripeteranno una frase tipica da lunedì a sabato. Conteggio in tempo reale, classifica provvisoria, vincitore settimanale e vittorie per mese e anno. Simile a un fantacalcio o a un contatore condiviso.">
+
 <style>
-:root{--bg:#f6f4ef;--card:#fff;--ink:#1d1c1a;--mut:#6c6860;--acc:#d9480f;--acc2:#2b6cb0;--line:#e4e0d6;--ok:#2f9e44;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171614;--card:#222120;--ink:#f1eee7;--mut:#a29d92;--acc:#ff8a4c;--acc2:#6ea8ee;--line:#35332f;--ok:#69db7c;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#171614;--card:#222120;--ink:#f1eee7;--mut:#a29d92;--acc:#ff8a4c;--acc2:#6ea8ee;--line:#35332f;--ok:#69db7c;color-scheme:dark}
+/* Variabili colore per tema chiaro (default) e supporto safe-area mobile */
+:root{
+  --bg:#f6f4ef;        /* Sfondo generale */
+  --card:#fff;         /* Sfondo card/pannelli */
+  --ink:#1d1c1a;       /* Colore testo principale */
+  --mut:#6c6860;       /* Colore testo secondario/didascalie */
+  --acc:#d9480f;       /* Colore accento 1 (Collaboratore 1) */
+  --acc2:#2b6cb0;      /* Colore accento 2 (Collaboratore 2) */
+  --line:#e4e0d6;      /* Bordi e separatori */
+  --ok:#2f9e44;        /* Colore successo / vincitore */
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px)
+}
+
+/* Tema scuro automatico se il sistema è in dark mode e non forzato su light */
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#171614;--card:#222120;--ink:#f1eee7;--mut:#a29d92;
+    --acc:#ff8a4c;--acc2:#6ea8ee;--line:#35332f;--ok:#69db7c;
+    color-scheme:dark
+  }
+}
+
+/* Supporto esplicito per tema scuro tramite attributo data-theme="dark" */
+:root[data-theme="dark"]{
+  --bg:#171614;--card:#222120;--ink:#f1eee7;--mut:#a29d92;
+  --acc:#ff8a4c;--acc2:#6ea8ee;--line:#35332f;--ok:#69db7c;
+  color-scheme:dark
+}
+
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
+
+/* Impostazioni base pagina e contenitore centrale */
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:860px;margin:0 auto;padding:14px}
 h1{font-size:1.3rem;margin:4px 0 10px}
+h2{font-size:1.05rem;margin:0 0 8px}
+
+/* Barra di navigazione a schede */
 nav{display:flex;gap:6px;margin-bottom:14px}
 nav button{flex:1;padding:10px 6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
 nav button.on{background:var(--ink);color:var(--bg)}
+
+/* Card, badge di stato e griglie */
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
 .chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--line);font-size:.85rem;font-weight:600}
 .chip.go{background:var(--acc);color:#fff}
 .mut{color:var(--mut);font-size:.9rem}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:560px){.grid{grid-template-columns:1fr}}
+
+/* Stile contatori +1 / -1 */
 .cnt{text-align:center}
-.cnt .who{font-weight:700}
+.cnt .who{font-weight:700;text-transform:capitalize}
 .cnt .ph{color:var(--mut);font-style:italic;margin-bottom:4px;overflow-wrap:anywhere}
 .cnt .n{font-size:4rem;font-weight:800;line-height:1.1}
-.a .n{color:var(--acc)}.b .n{color:var(--acc2)}
+.a .n{color:var(--acc)}
+.b .n{color:var(--acc2)}
 .btns{display:flex;gap:8px}
 .plus{flex:1;padding:16px;font-size:1.3rem;font-weight:800;border:0;border-radius:12px;color:#fff;cursor:pointer}
-.a .plus{background:var(--acc)}.b .plus{background:var(--acc2)}
+.a .plus{background:var(--acc)}
+.b .plus{background:var(--acc2)}
 .minus{padding:16px 18px;border:1px solid var(--line);background:none;color:var(--ink);border-radius:12px;font-size:1.1rem;cursor:pointer}
 button:disabled{opacity:.4;cursor:not-allowed}
+
+/* Tabelle e form */
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse}
 th,td{padding:8px 6px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
 th{font-size:.8rem;color:var(--mut);text-transform:uppercase}
-td input{width:70px}
+td input{width:76px}
 input,select{font:inherit;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);max-width:100%}
+input[readonly]{opacity:.75;cursor:not-allowed} /* Campo bloccato per i nomi fissi dei collaboratori */
 .f{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .f input{width:100%}
 .win td{font-weight:700;color:var(--ok)}
+
+/* Pulsante azione principale, avvisi e toast notifiche */
 .main{padding:12px 16px;border:0;border-radius:10px;background:var(--ok);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .banner{padding:12px;border-radius:10px;background:var(--line);margin-bottom:14px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;max-width:90%;display:none;z-index:9}
-h2{font-size:1.05rem;margin:0 0 8px}
 </style>
 </head>
+
 <body>
 <main>
-<h1>🎲 Scommesse della settimana</h1>
-<nav id="nav"></nav>
-<div id="app"><p class="mut">Caricamento…</p></div>
+  <h1>🎲 Scommesse della settimana</h1>
+  <nav id="nav"></nav>
+  <div id="app"><p class="mut">Caricamento…</p></div>
 </main>
 <div id="toast"></div>
+
+<!-- SDK ufficiale di Supabase -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-const SUPABASE_URL='https://nedtkvwplzbqraeoqysv.supabase.co';
-const SUPABASE_KEY='sb_publishable_jmUpuPlB6IBFPUq5AvH5jQ_vvhbfMyB';
-const DEF={players:['Giocatore 1','Giocatore 2','Giocatore 3','Giocatore 4'],a:{name:'Collaboratore A',phrase:'Frase di A'},b:{name:'Collaboratore B',phrase:'Frase di B'}};
-let db=null,cfg=DEF,events=[],bets={},results={},tab='w',dirty=false,ym=null,yy=null,override=false,ready=false,tt;
-const $=s=>document.querySelector(s);
-function h(t,p,...c){const e=document.createElement(t);for(const k in p||{}){const v=p[k];if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='value')e.value=v;else if(v===true)e.setAttribute(k,'');else if(v!==false&&v!=null)e.setAttribute(k,v)}for(const x of c.flat())if(x!=null&&x!==false)e.append(x.nodeType?x:document.createTextNode(x));return e}
-const pad=n=>String(n).padStart(2,'0');
-const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-const fmt=d=>d.toLocaleDateString('it-IT',{day:'numeric',month:'short'});
-const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
-function weekInfo(){const n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),n.getDate()),w=d.getDay();const mon=w===0?addDays(d,1):addDays(d,-(w-1));return{mon,dow:w,id:ymd(mon),prev:ymd(addDays(mon,-7)),bet:w===0}}
-const parse=id=>{const[a,b,c]=id.split('-').map(Number);return new Date(a,b-1,c)};
-const label=id=>{const m=parse(id);return fmt(m)+' – '+fmt(addDays(m,5))};
-function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',4000)}
-async function safe(fn,t){try{const r=await fn();if(r&&r.error)throw r.error;if(t)await refresh(t)}catch(e){console.error(e);toast('Non riesco a salvare: controlla la connessione e le regole di Supabase.')}}
-function counts(w){let a=0,b=0;for(const e of events)if(e.week===w){if(e.who==='a')a+=e.d;else b+=e.d}return{a:Math.max(0,a),b:Math.max(0,b)}}
-function stand(w,n){const rows=[];cfg.players.forEach((_,i)=>{const t=bets[w+'_'+i];if(!t||t.a==null||t.b==null)return;rows.push({i,a:t.a,b:t.b,err:Math.abs(t.a-n.a)+Math.abs(t.b-n.b)})});rows.sort((x,y)=>x.err-y.err);return rows}
-const winnersOf=rows=>rows.length?rows.filter(r=>r.err===rows[0].err).map(r=>r.i):[];
-const names=ix=>ix.map(i=>cfg.players[i]).join(' & ');
-function addEvent(w,who,d){safe(()=>sb.from('events').insert({week:w,who,d}),'events')}
-function saveBet(w,i,ia,ib){const v=x=>x.value===''?null:Math.max(0,parseInt(x.value,10)||0);safe(()=>sb.from('bets').upsert({id:w+'_'+i,week:w,p:i,a:v(ia),b:v(ib)}),'bets')}
-function closeWeek(w){const n=counts(w),rows=stand(w,n);if(!rows.length){toast('Nessuna puntata da valutare.');return}const sat=addDays(parse(w),5);safe(()=>sb.from('results').upsert({week:w,month:sat.getFullYear()+'-'+pad(sat.getMonth()+1),year:sat.getFullYear(),a:n.a,b:n.b,winners:winnersOf(rows)}),'results')}
-function saveCfg(next){cfg=next;safe(()=>sb.from('config').upsert({id:'main',players:next.players,a:next.a,b:next.b}),'config')}
+// Configurazione connessione al progetto Supabase
+const SUPABASE_URL = 'https://nedtkvwplzbqraeoqysv.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_jmUpuPlB6IBFPUq5AvH5jQ_vvhbfMyB';
 
-function counter(k,w,locked){const c=cfg[k],n=results[w]?{a:results[w].a,b:results[w].b}:counts(w);
- return h('div',{class:'card cnt '+k},h('div',{class:'who'},c.name),h('div',{class:'ph'},'“'+c.phrase+'”'),h('div',{class:'n'},String(n[k])),
-  h('div',{class:'btns'},h('button',{class:'plus',disabled:locked,onclick:()=>addEvent(w,k,1)},'+1'),h('button',{class:'minus',disabled:locked||n[k]<1,title:'Annulla ultimo',onclick:()=>addEvent(w,k,-1)},'−1')))}
+// Stato applicativo sincronizzato con le tabelle:
+// - classifica: [{ id, giocatore, punti }]
+// - frasi:     [{ id, collaboratore, frase }]  (id=1 -> collaboratore 1, id=2 -> collaboratore 2)
+// - puntate:   [{ id, settimana, giocatore, puntata_c1, puntata_c2, conteggio_c1, conteggio_c2, frase_1, chiusa }]
+let sb = null;
+let players = [];   // Righe ordinate della tabella "classifica"
+let phrases = [];   // Righe ordinate della tabella "frasi" (prime 2: indice 0 = c1, indice 1 = c2)
+let betsRows = [];  // Tutte le righe della tabella "puntate"
+let tab = 'w';      // Scheda attiva: 'w' = Settimana, 'r' = Classifica, 's' = Frasi & Giocatori
+let dirty = false;  // Evita il re-render mentre l'utente sta scrivendo in un campo
+let override = false; // Permette la modifica manuale delle puntate anche fuori domenica
+let ready = false;  // Stato completamento caricamento iniziale
+let tt;             // Timer toast
 
-function weekView(){const W=weekInfo(),w=W.id,res=results[w],closed=!!res,locked=W.bet||closed,n=closed?{a:res.a,b:res.b}:counts(w),rows=stand(w,n),win=closed?res.winners:winnersOf(rows);
- const out=[];
- if(W.bet&&!results[W.prev]&&Object.keys(bets).some(k=>k.startsWith(W.prev))){const pr=stand(W.prev,counts(W.prev));out.push(h('div',{class:'banner'},'La settimana '+label(W.prev)+' non è ancora stata chiusa. ',h('button',{class:'main',onclick:()=>closeWeek(W.prev)},'Proclama vincitore'+(pr.length?' ('+names(winnersOf(pr))+')':''))))}
- out.push(h('div',{class:'card'},h('h2',{},'Settimana '+label(w)),h('span',{class:'chip'+(W.bet?' go':'')},closed?'Chiusa':W.bet?'Puntate aperte oggi (domenica)':'Conteggio in corso'),
-  closed?h('p',{},'🏆 Vincitore: ',h('b',{},names(win))):null,
-  !closed&&!W.bet&&win.length?h('p',{class:'mut'},'Al momento il più vicino: ',h('b',{},names(win))):null));
- out.push(h('div',{class:'grid'},counter('a',w,locked),counter('b',w,locked)));
- const canBet=(W.bet||override)&&!closed;
- const tbl=h('table',{},h('thead',{},h('tr',{},h('th',{},'Giocatore'),h('th',{},cfg.a.name),h('th',{},cfg.b.name),W.bet?null:h('th',{},'Errore'))),
-  h('tbody',{},cfg.players.map((p,i)=>{const t=bets[w+'_'+i]||{},ia=h('input',{type:'number',min:0,inputmode:'numeric',value:t.a==null?'':t.a,disabled:!canBet}),ib=h('input',{type:'number',min:0,inputmode:'numeric',value:t.b==null?'':t.b,disabled:!canBet});
-   const go=()=>saveBet(w,i,ia,ib);ia.addEventListener('change',go);ib.addEventListener('change',go);
-   const r=rows.find(x=>x.i===i);return h('tr',{class:win.includes(i)&&r?'win':''},h('td',{},(win.includes(i)&&r?'🏆 ':'')+p),h('td',{},ia),h('td',{},ib),W.bet?null:h('td',{},r?String(r.err):'–'))})));
- out.push(h('div',{class:'card'},h('h2',{},'Puntate'),h('p',{class:'mut'},'Le puntate si fanno la domenica; il conteggio va da lunedì a sabato. L’errore è la somma delle differenze tra puntata e conteggio per le due frasi: vince chi ne ha meno.'),h('div',{class:'scroll'},tbl),
-  !W.bet&&!closed?h('p',{},h('label',{class:'mut'},h('input',{type:'checkbox',checked:override,onchange:e=>{override=e.target.checked;render()}}),' Sblocca la modifica delle puntate (correzioni)')):null));
- if(!closed&&W.dow===6)out.push(h('div',{class:'card'},h('button',{class:'main',onclick:()=>closeWeek(w)},'Proclama il vincitore della settimana')));
- return out}
+const $ = s => document.querySelector(s);
 
-function rankView(){const years=[...new Set(Object.values(results).map(r=>r.year))],months=[...new Set(Object.values(results).map(r=>r.month))].sort().reverse(),now=new Date();
- const cy=now.getFullYear(),cm=cy+'-'+pad(now.getMonth()+1);if(!years.includes(cy))years.push(cy);if(!months.includes(cm))months.unshift(cm);years.sort().reverse();
- yy=yy||cy;ym=ym||cm;
- const tab2=(title,sel,f)=>{const rs=Object.values(results).filter(f),rows=cfg.players.map((p,i)=>({p,n:rs.filter(r=>r.winners.includes(i)).length})).sort((x,y)=>y.n-x.n);
-  return h('div',{class:'card'},h('h2',{},title),sel,h('p',{class:'mut'},rs.length+' settimane chiuse'),h('table',{},h('tbody',{},rows.map((r,k)=>h('tr',{},h('td',{},(k+1)+'.'),h('td',{},r.p),h('td',{},h('b',{},r.n+(r.n===1?' vittoria':' vittorie'))))))))};
- const mn=m=>{const[a,b]=m.split('-').map(Number);return new Date(a,b-1,1).toLocaleDateString('it-IT',{month:'long',year:'numeric'})};
- const sm=h('select',{onchange:e=>{ym=e.target.value;render()}},months.map(m=>h('option',{value:m,selected:m===ym},mn(m))));
- const sy=h('select',{onchange:e=>{yy=+e.target.value;render()}},years.map(y=>h('option',{value:y,selected:y===yy},String(y))));
- const hist=Object.values(results).sort((a,b)=>b.week.localeCompare(a.week)).slice(0,12);
- return[tab2('Vittorie del mese',sm,r=>r.month===ym),tab2('Vittorie dell’anno',sy,r=>r.year===yy),
-  h('div',{class:'card'},h('h2',{},'Ultime settimane'),hist.length?h('div',{class:'scroll'},h('table',{},h('tbody',{},hist.map(r=>h('tr',{},h('td',{},label(r.week)),h('td',{},cfg.a.name+': '+r.a),h('td',{},cfg.b.name+': '+r.b),h('td',{},'🏆 '+names(r.winners))))))):h('p',{class:'mut'},'Ancora nessuna settimana chiusa.'))]}
+// Helper per creare elementi DOM in modo leggibile e sicuro
+function h(t, p, ...c) {
+  const e = document.createElement(t);
+  for (const k in p || {}) {
+    const v = p[k];
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'value') e.value = v;
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const x of c.flat()) {
+    if (x != null && x !== false) {
+      e.append(x.nodeType ? x : document.createTextNode(x));
+    }
+  }
+  return e;
+}
 
-function setView(){const inp=(lab,val,fn)=>h('label',{class:'f'},h('span',{class:'mut'},lab),h('input',{type:'text',maxlength:60,value:val,onchange:e=>fn(e.target.value.trim())}));
- const cp=()=>({players:[...cfg.players],a:{...cfg.a},b:{...cfg.b}});
- return[h('div',{class:'card'},h('h2',{},'Giocatori'),cfg.players.map((p,i)=>inp('Giocatore '+(i+1),p,v=>{const c=cp();c.players[i]=v||DEF.players[i];saveCfg(c)}))),
-  ['a','b'].map(k=>h('div',{class:'card'},h('h2',{},'Collaboratore '+k.toUpperCase()),inp('Nome',cfg[k].name,v=>{const c=cp();c[k].name=v||DEF[k].name;saveCfg(c)}),inp('Frase tipica',cfg[k].phrase,v=>{const c=cp();c[k].phrase=v||DEF[k].phrase;saveCfg(c)}))),
-  h('p',{class:'mut'},'Le modifiche sono visibili a tutti i giocatori.')]}
+// Utility date e calcolo settimana (lunedi = inizio settimana; domenica = giorno puntate)
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const fmt = d => d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
-function render(){const a=document.activeElement;if(a&&a.tagName==='INPUT'&&a.type!=='checkbox'&&$('#app').contains(a)){dirty=true;return}dirty=false;
- const nav=$('#nav');nav.replaceChildren(...[['w','Settimana'],['r','Classifica'],['s','Nomi']].map(([k,t])=>h('button',{class:tab===k?'on':'',onclick:()=>{tab=k;render()}},t)));
- const v=tab==='w'?weekView():tab==='r'?rankView():setView();$('#app').replaceChildren(...v.flat())}
-document.addEventListener('focusout',()=>setTimeout(()=>{if(dirty)render()},150));
+function weekInfo() {
+  const n = new Date();
+  const d = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  const w = d.getDay(); // 0 = domenica, 1 = lunedì, ..., 6 = sabato
+  const mon = w === 0 ? addDays(d, 1) : addDays(d, -(w - 1));
+  return {
+    mon,
+    dow: w,
+    id: ymd(mon),
+    prev: ymd(addDays(mon, -7)),
+    bet: w === 0
+  };
+}
 
-let sb=null;
-const DB=()=>weekInfo().prev;
-const loaders={
- config:async()=>{const{data,error}=await sb.from('config').select('*').eq('id','main').maybeSingle();if(error)throw error;const d=data||{};cfg={players:Array.isArray(d.players)&&d.players.length===4?d.players:DEF.players,a:{...DEF.a,...d.a},b:{...DEF.b,...d.b}}},
- events:async()=>{const{data,error}=await sb.from('events').select('week,who,d').gte('week',DB()).limit(5000);if(error)throw error;events=data||[]},
- bets:async()=>{const{data,error}=await sb.from('bets').select('*').limit(5000);if(error)throw error;bets={};(data||[]).forEach(x=>bets[x.id]=x)},
- results:async()=>{const{data,error}=await sb.from('results').select('*').limit(5000);if(error)throw error;results={};(data||[]).forEach(x=>results[x.week]=x)}
+const parse = id => { const [a, b, c] = id.split('-').map(Number); return new Date(a, b - 1, c); };
+const label = id => { const m = parse(id); return fmt(m) + ' – ' + fmt(addDays(m, 5)); };
+
+// Notifica a schermo
+function toast(m) {
+  const t = $('#toast');
+  t.textContent = m;
+  t.style.display = 'block';
+  clearTimeout(tt);
+  tt = setTimeout(() => { t.style.display = 'none'; }, 4000);
+}
+
+// Wrapper sicuro per chiamate Supabase + refresh tabella
+async function safe(fn, tableToRefresh) {
+  try {
+    const res = await fn();
+    if (res && res.error) throw res.error;
+    if (tableToRefresh) await refresh(tableToRefresh);
+  } catch (e) {
+    console.error(e);
+    toast('Errore di salvataggio: verifica connessione, colonne e policy su Supabase.');
+  }
+}
+
+// Restituisce i due collaboratori fissi dalla tabella "frasi" (id 1 e id 2, o prime 2 righe)
+function getCollaborators() {
+  const f1 = phrases.find(x => x.id === 1) || phrases[0] || { id: 1, collaboratore: 'Collaboratore 1', frase: '' };
+  const f2 = phrases.find(x => x.id === 2) || phrases[1] || { id: 2, collaboratore: 'Collaboratore 2', frase: '' };
+  return { c1: f1, c2: f2 };
+}
+
+// Recupera le righe della tabella "puntate" relative alla settimana w
+function weekRows(w) {
+  return betsRows.filter(r => r.settimana === w);
+}
+
+// Calcola i conteggi correnti (c1 e c2) della settimana w dalle righe in "puntate"
+function counts(w) {
+  const rows = weekRows(w);
+  if (!rows.length) return { c1: 0, c2: 0 };
+  // Prende il valore massimo salvato tra le righe della settimana (evita disallineamenti se una riga non ha ancora il totale)
+  const c1 = Math.max(0, ...rows.map(r => r.conteggio_c1 ?? 0));
+  const c2 = Math.max(0, ...rows.map(r => r.conteggio_c2 ?? 0));
+  return { c1, c2 };
+}
+
+// Indica se la settimana w è già stata chiusa
+function isWeekClosed(w) {
+  const rows = weekRows(w);
+  return rows.length > 0 && rows.every(r => !!r.chiusa);
+}
+
+// Aggiorna il conteggio (+1 o -1) per il collaboratore ('c1' o 'c2') nella settimana w
+async function stepCount(w, which, delta) {
+  const current = counts(w);
+  const nextVal = Math.max(0, (which === 'c1' ? current.c1 : current.c2) + delta);
+  const patch = which === 'c1' ? { conteggio_c1: nextVal } : { conteggio_c2: nextVal };
+
+  // Se esistono già righe per la settimana w, aggiorna tutte le righe della settimana;
+  // altrimenti crea una riga segnaposto per il primo giocatore così il conteggio è comunque salvato su DB
+  const existing = weekRows(w);
+  if (existing.length) {
+    await safe(() => sb.from('puntate').update(patch).eq('settimana', w), 'puntate');
+  } else if (players.length) {
+    const { c1 } = getCollaborators();
+    await safe(() => sb.from('puntate').upsert({
+      settimana: w,
+      giocatore: players[0].id,
+      frase_1: c1.id,
+      puntata_c1: null,
+      puntata_c2: null,
+      conteggio_c1: which === 'c1' ? nextVal : 0,
+      conteggio_c2: which === 'c2' ? nextVal : 0,
+      chiusa: false
+    }, { onConflict: 'settimana,giocatore' }), 'puntate');
+  }
+}
+
+// Salva o aggiorna la puntata di un giocatore (playerId = classifica.id) per la settimana w
+async function saveBet(w, playerId, inp1, inp2) {
+  const { c1 } = getCollaborators();
+  const currentCounts = counts(w);
+  const existing = betsRows.find(r => r.settimana === w && r.giocatore === playerId);
+
+  const parseNum = (inp, fallback) => {
+    if (inp.value === '') return null;
+    const n = parseInt(inp.value, 10);
+    return Number.isNaN(n) ? (fallback ?? null) : Math.max(0, n);
+  };
+
+  const p1 = parseNum(inp1, existing?.puntata_c1);
+  const p2 = parseNum(inp2, existing?.puntata_c2);
+
+  await safe(() => sb.from('puntate').upsert({
+    settimana: w,
+    giocatore: playerId,
+    frase_1: existing?.frase_1 || c1.id,
+    puntata_c1: p1,
+    puntata_c2: p2,
+    conteggio_c1: existing?.conteggio_c1 ?? currentCounts.c1,
+    conteggio_c2: existing?.conteggio_c2 ?? currentCounts.c2,
+    chiusa: existing?.chiusa ?? false
+  }, { onConflict: 'settimana,giocatore' }), 'puntate');
+}
+
+// Calcola la classifica di errore per la settimana w rispetto ai conteggi reali n = { c1, c2 }
+function stand(w, n) {
+  const rows = [];
+  for (const p of players) {
+    const b = betsRows.find(r => r.settimana === w && r.giocatore === p.id);
+    if (!b || b.puntata_c1 == null || b.puntata_c2 == null) continue;
+    rows.push({
+      playerId: p.id,
+      name: p.giocatore,
+      p1: b.puntata_c1,
+      p2: b.puntata_c2,
+      err: Math.abs(b.puntata_c1 - n.c1) + Math.abs(b.puntata_c2 - n.c2)
+    });
+  }
+  rows.sort((x, y) => x.err - y.err);
+  return rows;
+}
+
+// Restituisce i giocatori a pari merito con l'errore più basso
+const winnersOf = rows => rows.length ? rows.filter(r => r.err === rows[0].err) : [];
+const formatWinners = wins => wins.map(w => w.name).join(' & ');
+
+// Chiude la settimana w: segna le righe come chiuse e assegna +1 punto in "classifica.punti" ai vincitori
+async function closeWeek(w) {
+  if (isWeekClosed(w)) {
+    toast('Questa settimana è già stata chiusa.');
+    return;
+  }
+  const n = counts(w);
+  const rows = stand(w, n);
+  if (!rows.length) {
+    toast('Nessuna puntata completa da valutare.');
+    return;
+  }
+  const wins = winnersOf(rows);
+
+  // 1. Segna la settimana come chiusa su "puntate"
+  await safe(() => sb.from('puntate').update({ chiusa: true }).eq('settimana', w), 'puntate');
+
+  // 2. Aggiorna i punti di ciascun vincitore nella tabella "classifica"
+  for (const win of wins) {
+    const pl = players.find(x => x.id === win.playerId);
+    if (!pl) continue;
+    const nextPoints = (pl.punti ?? 0) + 1;
+    await safe(() => sb.from('classifica').update({ punti: nextPoints }).eq('id', pl.id), 'classifica');
+  }
+
+  toast('Vincitore proclamato: ' + formatWinners(wins) + ' (+1 punto in classifica)');
+}
+
+// Aggiorna la frase tipica di uno dei due collaboratori fissi nella tabella "frasi"
+async function updatePhrase(phraseId, newPhrase) {
+  const clean = (newPhrase || '').trim();
+  if (!clean) {
+    toast('La frase non può essere vuota.');
+    return;
+  }
+  await safe(() => sb.from('frasi').update({ frase: clean }).eq('id', phraseId), 'frasi');
+}
+
+// Card per il singolo contatore di un collaboratore ('c1' o 'c2')
+function counterCard(which, w, locked) {
+  const { c1, c2 } = getCollaborators();
+  const collab = which === 'c1' ? c1 : c2;
+  const n = counts(w);
+  const val = which === 'c1' ? n.c1 : n.c2;
+  const cssSide = which === 'c1' ? 'a' : 'b';
+
+  return h('div', { class: 'card cnt ' + cssSide },
+    h('div', { class: 'who' }, collab.collaboratore),
+    h('div', { class: 'ph' }, '“' + (collab.frase || 'Nessuna frase impostata') + '”'),
+    h('div', { class: 'n' }, String(val)),
+    h('div', { class: 'btns' },
+      h('button', { class: 'plus', disabled: locked, onclick: () => stepCount(w, which, 1) }, '+1'),
+      h('button', { class: 'minus', disabled: locked || val < 1, title: 'Annulla ultimo', onclick: () => stepCount(w, which, -1) }, '−1')
+    )
+  );
+}
+
+// Vista principale: Settimana corrente, contatori, tabella puntate e chiusura settimana
+function weekView() {
+  const W = weekInfo();
+  const w = W.id;
+  const { c1, c2 } = getCollaborators();
+  const closed = isWeekClosed(w);
+  const locked = W.bet || closed;
+  const n = counts(w);
+  const rows = stand(w, n);
+  const wins = winnersOf(rows);
+  const out = [];
+
+  // Se oggi è domenica e la settimana precedente ha puntate non ancora chiuse, propone la chiusura
+  const prevRows = weekRows(W.prev);
+  if (W.bet && prevRows.length && !isWeekClosed(W.prev)) {
+    const pr = stand(W.prev, counts(W.prev));
+    const pw = winnersOf(pr);
+    out.push(h('div', { class: 'banner' },
+      'La settimana ' + label(W.prev) + ' non è ancora stata chiusa. ',
+      h('button', { class: 'main', onclick: () => closeWeek(W.prev) },
+        'Proclama vincitore' + (pw.length ? ' (' + formatWinners(pw) + ')' : '')
+      )
+    ));
+  }
+
+  // Intestazione settimana e stato
+  out.push(h('div', { class: 'card' },
+    h('h2', {}, 'Settimana ' + label(w)),
+    h('span', { class: 'chip' + (W.bet ? ' go' : '') },
+      closed ? 'Chiusa' : W.bet ? 'Puntate aperte oggi (domenica)' : 'Conteggio in corso'
+    ),
+    closed && wins.length ? h('p', {}, '🏆 Vincitore della settimana: ', h('b', {}, formatWinners(wins))) : null,
+    !closed && !W.bet && wins.length ? h('p', { class: 'mut' }, 'Al momento il più vicino: ', h('b', {}, formatWinners(wins))) : null
+  ));
+
+  // Contatori dei 2 collaboratori
+  out.push(h('div', { class: 'grid' },
+    counterCard('c1', w, locked),
+    counterCard('c2', w, locked)
+  ));
+
+  // Tabella puntate dei giocatori della tabella "classifica"
+  const canBet = (W.bet || override) && !closed;
+  const tbl = h('table', {},
+    h('thead', {}, h('tr', {},
+      h('th', {}, 'Giocatore'),
+      h('th', {}, c1.collaboratore),
+      h('th', {}, c2.collaboratore),
+      W.bet ? null : h('th', {}, 'Errore')
+    )),
+    h('tbody', {}, players.map(p => {
+      const b = betsRows.find(r => r.settimana === w && r.giocatore === p.id) || {};
+      const ia = h('input', {
+        type: 'number',
+        min: 0,
+        inputmode: 'numeric',
+        value: b.puntata_c1 == null ? '' : b.puntata_c1,
+        disabled: !canBet
+      });
+      const ib = h('input', {
+        type: 'number',
+        min: 0,
+        inputmode: 'numeric',
+        value: b.puntata_c2 == null ? '' : b.puntata_c2,
+        disabled: !canBet
+      });
+      const go = () => saveBet(w, p.id, ia, ib);
+      ia.addEventListener('change', go);
+      ib.addEventListener('change', go);
+
+      const r = rows.find(x => x.playerId === p.id);
+      const isWin = wins.some(x => x.playerId === p.id) && r;
+
+      return h('tr', { class: isWin ? 'win' : '' },
+        h('td', {}, (isWin ? '🏆 ' : '') + p.giocatore),
+        h('td', {}, ia),
+        h('td', {}, ib),
+        W.bet ? null : h('td', {}, r ? String(r.err) : '–')
+      );
+    }))
+  );
+
+  out.push(h('div', { class: 'card' },
+    h('h2', {}, 'Puntate'),
+    h('p', { class: 'mut' }, 'Le puntate si fanno la domenica; il conteggio va da lunedì a sabato. L’errore è la somma delle differenze tra puntata e conteggio per i due collaboratori: vince chi ha meno errore.'),
+    h('div', { class: 'scroll' }, tbl),
+    !W.bet && !closed ? h('p', {},
+      h('label', { class: 'mut' },
+        h('input', { type: 'checkbox', checked: override, onchange: e => { override = e.target.checked; render(); } }),
+        ' Sblocca la modifica delle puntate (correzioni)'
+      )
+    ) : null
+  ));
+
+  // Pulsante chiusura settimana (visibile il sabato o quando si vuole chiudere manualmente)
+  if (!closed && W.dow === 6) {
+    out.push(h('div', { class: 'card' },
+      h('button', { class: 'main', onclick: () => closeWeek(w) }, 'Proclama il vincitore della settimana')
+    ));
+  }
+
+  return out;
+}
+
+// Vista Classifica: legge direttamente "classifica" ordinata per punti decrescenti
+function rankView() {
+  const ordered = [...players].sort((a, b) => (b.punti ?? 0) - (a.punti ?? 0) || a.id - b.id);
+
+  // Storico settimane già chiuse raggruppate per "settimana"
+  const closedWeeks = [...new Set(betsRows.filter(r => r.chiusa && r.settimana).map(r => r.settimana))]
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, 12);
+
+  const { c1, c2 } = getCollaborators();
+
+  return [
+    h('div', { class: 'card' },
+      h('h2', {}, 'Classifica generale'),
+      h('p', { class: 'mut' }, 'Punteggi aggiornati dalla tabella classifica.'),
+      h('table', {}, h('tbody', {}, ordered.map((p, idx) => {
+        const pts = p.punti ?? 0;
+        return h('tr', {},
+          h('td', {}, (idx + 1) + '.'),
+          h('td', {}, p.giocatore),
+          h('td', {}, h('b', {}, pts + (pts === 1 ? ' punto' : ' punti')))
+        );
+      })))
+    ),
+    h('div', { class: 'card' },
+      h('h2', {}, 'Ultime settimane chiuse'),
+      closedWeeks.length
+        ? h('div', { class: 'scroll' }, h('table', {}, h('tbody', {}, closedWeeks.map(w => {
+            const n = counts(w);
+            const wins = winnersOf(stand(w, n));
+            return h('tr', {},
+              h('td', {}, label(w)),
+              h('td', {}, c1.collaboratore + ': ' + n.c1),
+              h('td', {}, c2.collaboratore + ': ' + n.c2),
+              h('td', {}, '🏆 ' + (wins.length ? formatWinners(wins) : '–'))
+            );
+          }))))
+        : h('p', { class: 'mut' }, 'Ancora nessuna settimana chiusa.')
+    )
+  ];
+}
+
+// Vista Collaboratori & Frasi: i 2 collaboratori sono fissi, ma la frase è aggiornabile in qualsiasi momento
+function settingsView() {
+  const { c1, c2 } = getCollaborators();
+
+  const cardFor = (collab, labelTitle) => h('div', { class: 'card' },
+    h('h2', {}, labelTitle + ' (fisso)'),
+    h('label', { class: 'f' },
+      h('span', { class: 'mut' }, 'Collaboratore (fisso)'),
+      h('input', { type: 'text', value: collab.collaboratore, readonly: true })
+    ),
+    h('label', { class: 'f' },
+      h('span', { class: 'mut' }, 'Frase da contare (aggiornabile)'),
+      h('input', {
+        type: 'text',
+        maxlength: 120,
+        value: collab.frase || '',
+        onchange: e => updatePhrase(collab.id, e.target.value)
+      })
+    )
+  );
+
+  return [
+    cardFor(c1, 'Collaboratore 1'),
+    cardFor(c2, 'Collaboratore 2'),
+    h('p', { class: 'mut' }, 'I due collaboratori restano sempre gli stessi; modificando la frase qui, il cambiamento viene salvato su Supabase e mostrato a tutti.')
+  ];
+}
+
+// Renderizza navigazione e vista attiva senza interrompere chi sta digitando
+function render() {
+  const active = document.activeElement;
+  if (active && active.tagName === 'INPUT' && active.type !== 'checkbox' && !active.readOnly && $('#app').contains(active)) {
+    dirty = true;
+    return;
+  }
+  dirty = false;
+
+  const nav = $('#nav');
+  nav.replaceChildren(...[['w', 'Settimana'], ['r', 'Classifica'], ['s', 'Frasi']].map(([k, title]) =>
+    h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; render(); } }, title)
+  ));
+
+  const view = tab === 'w' ? weekView() : tab === 'r' ? rankView() : settingsView();
+  $('#app').replaceChildren(...view.flat());
+}
+
+document.addEventListener('focusout', () => setTimeout(() => { if (dirty) render(); }, 150));
+
+// Loader collegati esattamente ai nomi delle tue tabelle su Supabase
+const loaders = {
+  classifica: async () => {
+    const { data, error } = await sb.from('classifica').select('id, giocatore, punti').order('id', { ascending: true });
+    if (error) throw error;
+    players = data || [];
+  },
+  frasi: async () => {
+    const { data, error } = await sb.from('frasi').select('id, collaboratore, frase').order('id', { ascending: true });
+    if (error) throw error;
+    phrases = data || [];
+  },
+  puntate: async () => {
+    const { data, error } = await sb.from('puntate').select('*').limit(5000);
+    if (error) throw error;
+    betsRows = data || [];
+  }
 };
-async function refresh(t){try{await loaders[t]();render()}catch(e){console.error(e);toast('Errore di connessione ai dati.')}}
-(async()=>{render();
- setTimeout(()=>{if(!ready)$('#app').prepend(h('div',{class:'banner'},'Dati condivisi non raggiungibili: controlla la connessione e la configurazione di Supabase.'))},10000);
- try{sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}catch(e){sb=null}
- if(!sb){ready=true;$('#app').prepend(h('div',{class:'banner'},'Impossibile collegarsi a Supabase.'));return}
- try{await Promise.all(Object.values(loaders).map(f=>f()))}catch(e){console.error(e);toast('Errore nel caricamento: controlla che le tabelle esistano e le policy siano attive.')}
- ready=true;render();
- const ch=sb.channel('live-scommesse');
- for(const t of Object.keys(loaders))ch.on('postgres_changes',{event:'*',schema:'public',table:t},()=>refresh(t));
- ch.subscribe();
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)Object.keys(loaders).forEach(refresh)});
+
+async function refresh(tableName) {
+  try {
+    await loaders[tableName]();
+    render();
+  } catch (e) {
+    console.error(e);
+    toast('Errore di aggiornamento da Supabase.');
+  }
+}
+
+// Avvio dell'app: carica i dati e attiva la sincronizzazione Realtime
+(async () => {
+  render();
+  setTimeout(() => {
+    if (!ready) {
+      $('#app').prepend(h('div', { class: 'banner' }, 'Dati condivisi non raggiungibili: controlla connessione e configurazione Supabase.'));
+    }
+  }, 10000);
+
+  try {
+    sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  } catch (e) {
+    sb = null;
+  }
+
+  if (!sb) {
+    ready = true;
+    $('#app').prepend(h('div', { class: 'banner' }, 'Impossibile inizializzare il client Supabase.'));
+    return;
+  }
+
+  try {
+    await Promise.all(Object.values(loaders).map(fn => fn()));
+  } catch (e) {
+    console.error(e);
+    toast('Errore nel caricamento iniziale: verifica tabelle e policy RLS su Supabase.');
+  }
+
+  ready = true;
+  render();
+
+  // Ascolta in tempo reale qualsiasi modifica su classifica, frasi e puntate
+  const channel = sb.channel('live-gioco-biblioteca');
+  for (const tableName of Object.keys(loaders)) {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: tableName }, () => refresh(tableName));
+  }
+  channel.subscribe();
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) Object.keys(loaders).forEach(refresh);
+  });
 })();
 </script>
 </body>
