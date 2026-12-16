@@ -75,7 +75,7 @@ nav button.on{background:var(--ink);color:var(--bg)}
 .minus{padding:16px 18px;border:1px solid var(--line);background:none;color:var(--ink);border-radius:12px;font-size:1.1rem;cursor:pointer}
 button:disabled{opacity:.4;cursor:not-allowed}
 
-/* Tabelle e form */
+/* Tabelle, form e riga registrazione rapida giocatore */
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse}
 th,td{padding:8px 6px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -85,6 +85,8 @@ input,select{font:inherit;padding:9px;border:1px solid var(--line);border-radius
 input[readonly]{opacity:.75;cursor:not-allowed} /* Campo bloccato per i nomi fissi dei collaboratori */
 .f{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .f input{width:100%}
+.row-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row-add input{flex:1;min-width:180px}
 .win td{font-weight:700;color:var(--ok)}
 
 /* Pulsante azione principale, avvisi e toast notifiche */
@@ -114,14 +116,15 @@ const SUPABASE_KEY = 'sb_publishable_jmUpuPlB6IBFPUq5AvH5jQ_vvhbfMyB';
 // - frasi:     [{ id, collaboratore, frase }]  (id=1 -> collaboratore 1, id=2 -> collaboratore 2)
 // - puntate:   [{ id, settimana, giocatore, puntata_c1, puntata_c2, conteggio_c1, conteggio_c2, frase_1, chiusa }]
 let sb = null;
-let players = [];   // Righe ordinate della tabella "classifica"
-let phrases = [];   // Righe ordinate della tabella "frasi" (prime 2: indice 0 = c1, indice 1 = c2)
-let betsRows = [];  // Tutte le righe della tabella "puntate"
-let tab = 'w';      // Scheda attiva: 'w' = Settimana, 'r' = Classifica, 's' = Frasi & Giocatori
-let dirty = false;  // Evita il re-render mentre l'utente sta scrivendo in un campo
-let override = false; // Permette la modifica manuale delle puntate anche fuori domenica
-let ready = false;  // Stato completamento caricamento iniziale
-let tt;             // Timer toast
+let players = [];      // Righe ordinate della tabella "classifica"
+let phrases = [];      // Righe ordinate della tabella "frasi"
+let betsRows = [];     // Tutte le righe della tabella "puntate"
+let tab = 'w';         // Scheda attiva: 'w' = Settimana, 'r' = Classifica, 's' = Frasi & Giocatori
+let dirty = false;     // Evita il re-render mentre l'utente sta scrivendo in un campo
+let override = false;  // Permette la modifica manuale delle puntate anche fuori domenica
+let ready = false;     // Stato completamento caricamento iniziale
+let newPlayerName = ''; // Valore temporaneo del campo per aggiungersi come giocatore
+let tt;                // Timer toast
 
 const $ = s => document.querySelector(s);
 
@@ -182,9 +185,41 @@ async function safe(fn, tableToRefresh) {
     const res = await fn();
     if (res && res.error) throw res.error;
     if (tableToRefresh) await refresh(tableToRefresh);
+    return true;
   } catch (e) {
     console.error(e);
     toast('Errore di salvataggio: verifica connessione, colonne e policy su Supabase.');
+    return false;
+  }
+}
+
+// Aggiunge un nuovo giocatore nella tabella "classifica" senza password (punti iniziali = 0)
+async function registerPlayer(rawName) {
+  const clean = (rawName || '').trim().replace(/\s+/g, ' ');
+  if (!clean) {
+    toast('Inserisci un nome per aggiungerti ai giocatori.');
+    return;
+  }
+  if (clean.length > 40) {
+    toast('Il nome può avere al massimo 40 caratteri.');
+    return;
+  }
+
+  // Controlla se esiste già un giocatore con lo stesso nome (case-insensitive)
+  const exists = players.some(p => (p.giocatore || '').trim().toLowerCase() === clean.toLowerCase());
+  if (exists) {
+    toast('Questo nome è già presente tra i giocatori.');
+    return;
+  }
+
+  const ok = await safe(
+    () => sb.from('classifica').insert({ giocatore: clean, punti: 0 }),
+    'classifica'
+  );
+
+  if (ok) {
+    newPlayerName = '';
+    toast('Benvenuto ' + clean + '! Sei stato aggiunto ai giocatori.');
   }
 }
 
@@ -204,7 +239,6 @@ function weekRows(w) {
 function counts(w) {
   const rows = weekRows(w);
   if (!rows.length) return { c1: 0, c2: 0 };
-  // Prende il valore massimo salvato tra le righe della settimana (evita disallineamenti se una riga non ha ancora il totale)
   const c1 = Math.max(0, ...rows.map(r => r.conteggio_c1 ?? 0));
   const c2 = Math.max(0, ...rows.map(r => r.conteggio_c2 ?? 0));
   return { c1, c2 };
@@ -222,8 +256,6 @@ async function stepCount(w, which, delta) {
   const nextVal = Math.max(0, (which === 'c1' ? current.c1 : current.c2) + delta);
   const patch = which === 'c1' ? { conteggio_c1: nextVal } : { conteggio_c2: nextVal };
 
-  // Se esistono già righe per la settimana w, aggiorna tutte le righe della settimana;
-  // altrimenti crea una riga segnaposto per il primo giocatore così il conteggio è comunque salvato su DB
   const existing = weekRows(w);
   if (existing.length) {
     await safe(() => sb.from('puntate').update(patch).eq('settimana', w), 'puntate');
@@ -305,10 +337,8 @@ async function closeWeek(w) {
   }
   const wins = winnersOf(rows);
 
-  // 1. Segna la settimana come chiusa su "puntate"
   await safe(() => sb.from('puntate').update({ chiusa: true }).eq('settimana', w), 'puntate');
 
-  // 2. Aggiorna i punti di ciascun vincitore nella tabella "classifica"
   for (const win of wins) {
     const pl = players.find(x => x.id === win.playerId);
     if (!pl) continue;
@@ -360,7 +390,6 @@ function weekView() {
   const wins = winnersOf(rows);
   const out = [];
 
-  // Se oggi è domenica e la settimana precedente ha puntate non ancora chiuse, propone la chiusura
   const prevRows = weekRows(W.prev);
   if (W.bet && prevRows.length && !isWeekClosed(W.prev)) {
     const pr = stand(W.prev, counts(W.prev));
@@ -373,7 +402,6 @@ function weekView() {
     ));
   }
 
-  // Intestazione settimana e stato
   out.push(h('div', { class: 'card' },
     h('h2', {}, 'Settimana ' + label(w)),
     h('span', { class: 'chip' + (W.bet ? ' go' : '') },
@@ -383,13 +411,11 @@ function weekView() {
     !closed && !W.bet && wins.length ? h('p', { class: 'mut' }, 'Al momento il più vicino: ', h('b', {}, formatWinners(wins))) : null
   ));
 
-  // Contatori dei 2 collaboratori
   out.push(h('div', { class: 'grid' },
     counterCard('c1', w, locked),
     counterCard('c2', w, locked)
   ));
 
-  // Tabella puntate dei giocatori della tabella "classifica"
   const canBet = (W.bet || override) && !closed;
   const tbl = h('table', {},
     h('thead', {}, h('tr', {},
@@ -442,7 +468,6 @@ function weekView() {
     ) : null
   ));
 
-  // Pulsante chiusura settimana (visibile il sabato o quando si vuole chiudere manualmente)
   if (!closed && W.dow === 6) {
     out.push(h('div', { class: 'card' },
       h('button', { class: 'main', onclick: () => closeWeek(w) }, 'Proclama il vincitore della settimana')
@@ -455,12 +480,9 @@ function weekView() {
 // Vista Classifica: legge direttamente "classifica" ordinata per punti decrescenti
 function rankView() {
   const ordered = [...players].sort((a, b) => (b.punti ?? 0) - (a.punti ?? 0) || a.id - b.id);
-
-  // Storico settimane già chiuse raggruppate per "settimana"
   const closedWeeks = [...new Set(betsRows.filter(r => r.chiusa && r.settimana).map(r => r.settimana))]
     .sort((a, b) => b.localeCompare(a))
     .slice(0, 12);
-
   const { c1, c2 } = getCollaborators();
 
   return [
@@ -494,9 +516,41 @@ function rankView() {
   ];
 }
 
-// Vista Collaboratori & Frasi: i 2 collaboratori sono fissi, ma la frase è aggiornabile in qualsiasi momento
+// Vista Frasi & Giocatori: registrazione rapida senza password + aggiornamento frasi dei 2 collaboratori fissi
 function settingsView() {
   const { c1, c2 } = getCollaborators();
+
+  // Input per aggiungersi come giocatore senza password
+  const nameInput = h('input', {
+    type: 'text',
+    maxlength: 40,
+    placeholder: 'Il tuo nome o soprannome…',
+    value: newPlayerName,
+    oninput: e => { newPlayerName = e.target.value; },
+    onkeydown: e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        registerPlayer(e.target.value);
+      }
+    }
+  });
+
+  const joinCard = h('div', { class: 'card' },
+    h('h2', {}, 'Unisciti ai giocatori'),
+    h('p', { class: 'mut' }, 'Nessuna password richiesta: inserisci il tuo nome per comparire subito tra i giocatori e in classifica (si parte da 0 punti).'),
+    h('div', { class: 'row-add' },
+      nameInput,
+      h('button', {
+        type: 'button',
+        class: 'main',
+        onclick: () => registerPlayer(nameInput.value)
+      }, 'Aggiungi giocatore')
+    ),
+    h('p', { class: 'mut', style: 'margin-top:10px' },
+      'Giocatori attuali (' + players.length + '): ',
+      h('b', {}, players.map(p => p.giocatore).join(', ') || 'nessuno')
+    )
+  );
 
   const cardFor = (collab, labelTitle) => h('div', { class: 'card' },
     h('h2', {}, labelTitle + ' (fisso)'),
@@ -516,6 +570,7 @@ function settingsView() {
   );
 
   return [
+    joinCard,
     cardFor(c1, 'Collaboratore 1'),
     cardFor(c2, 'Collaboratore 2'),
     h('p', { class: 'mut' }, 'I due collaboratori restano sempre gli stessi; modificando la frase qui, il cambiamento viene salvato su Supabase e mostrato a tutti.')
@@ -532,7 +587,7 @@ function render() {
   dirty = false;
 
   const nav = $('#nav');
-  nav.replaceChildren(...[['w', 'Settimana'], ['r', 'Classifica'], ['s', 'Frasi']].map(([k, title]) =>
+  nav.replaceChildren(...[['w', 'Settimana'], ['r', 'Classifica'], ['s', 'Frasi & Giocatori']].map(([k, title]) =>
     h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; render(); } }, title)
   ));
 
