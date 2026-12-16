@@ -109,7 +109,7 @@ tr.other{opacity:.78}
 <!-- SDK ufficiale di Supabase -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-// Configurazione connessione al progetto Supabase
+  // Configurazione connessione al progetto Supabase
 const SUPABASE_URL = 'https://nedtkvwplzbqraeoqysv.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_jmUpuPlB6IBFPUq5AvH5jQ_vvhbfMyB';
 const STORAGE_PLAYER_KEY = 'gioco_biblioteca_current_player_id';
@@ -119,16 +119,16 @@ const STORAGE_PLAYER_KEY = 'gioco_biblioteca_current_player_id';
 // - frasi:     [{ id, collaboratore, frase }]
 // - puntate:   [{ id, settimana, giocatore, puntata_c1, puntata_c2, conteggio_c1, conteggio_c2, frase_1, chiusa }]
 let sb = null;
-let players = [];          // Righe ordinate della tabella "classifica"
-let phrases = [];          // Righe ordinate della tabella "frasi"
-let betsRows = [];         // Tutte le righe della tabella "puntate"
-let tab = 'w';             // Scheda attiva: 'w' = Settimana, 'b' = Puntate, 'r' = Classifica, 's' = Frasi & Giocatori
-let currentPlayerId = null;// ID del giocatore selezionato su questo dispositivo (riferimento a classifica.id)
-let dirty = false;         // Evita il re-render mentre l'utente sta digitando in un campo
-let override = false;      // Permette di sbloccare la modifica della propria puntata anche fuori domenica
-let ready = false;         // Stato completamento caricamento iniziale
-let newPlayerName = '';    // Valore temporaneo per aggiungere un nuovo giocatore senza password
-let tt;                    // Timer toast
+let players = [];           // Righe ordinate della tabella "classifica"
+let phrases = [];           // Righe ordinate della tabella "frasi"
+let betsRows = [];          // Tutte le righe della tabella "puntate"
+let tab = 'w';              // Scheda attiva: 'w' = Settimana, 'b' = Puntate, 'r' = Classifica, 's' = Frasi
+let currentPlayerId = null; // ID del giocatore selezionato su questo dispositivo (riferimento a classifica.id)
+let dirty = false;          // Evita il re-render mentre l'utente sta digitando in un campo
+let override = false;       // Permette di sbloccare la modifica della propria puntata anche fuori domenica
+let ready = false;          // Stato completamento caricamento iniziale
+let newPlayerName = '';     // Valore temporaneo per aggiungere un nuovo giocatore senza password
+let tt;                     // Timer toast
 
 const $ = s => document.querySelector(s);
 
@@ -151,7 +151,7 @@ function h(t, p, ...c) {
   return e;
 }
 
-// Utility date e calcolo settimana (lunedi = inizio settimana; domenica = giorno puntate)
+// Utility date e calcolo settimana (lunedì = inizio settimana; domenica = giorno puntate)
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const fmt = d => d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
@@ -180,10 +180,10 @@ function toast(m) {
   t.textContent = m;
   t.style.display = 'block';
   clearTimeout(tt);
-  tt = setTimeout(() => { t.style.display = 'none'; }, 4000);
+  tt = setTimeout(() => { t.style.display = 'none'; }, 4500);
 }
 
-// Wrapper sicuro per chiamate Supabase + refresh tabella
+// Wrapper sicuro per chiamate Supabase + refresh tabella + dettaglio errore se presente
 async function safe(fn, tableToRefresh) {
   try {
     const res = await fn();
@@ -192,9 +192,16 @@ async function safe(fn, tableToRefresh) {
     return true;
   } catch (e) {
     console.error(e);
-    toast('Errore di salvataggio: verifica connessione, colonne e policy su Supabase.');
+    const detail = e?.message ? ' (' + e.message + ')' : '';
+    toast('Errore di salvataggio' + detail);
     return false;
   }
+}
+
+// Calcola il prossimo ID intero disponibile su "puntate" nel caso la colonna non sia auto-incrementante
+function nextBetId() {
+  const maxExisting = betsRows.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);
+  return maxExisting + 1;
 }
 
 // Salva l'identità scelta su questo browser e allinea currentPlayerId ai giocatori esistenti
@@ -240,13 +247,12 @@ async function registerPlayer(rawName) {
   }
 
   const ok = await safe(
-    () => sb.from('classifica').insert({ giocatore: clean, punti: 0 }),
+    () => sb.from('classifica').insert({ giocatore: clean, punti: 0 }).select(),
     'classifica'
   );
 
   if (ok) {
     newPlayerName = '';
-    // Seleziona automaticamente il nuovo giocatore appena creato su questo dispositivo
     const created = players.find(p => (p.giocatore || '').trim().toLowerCase() === clean.toLowerCase());
     if (created) setCurrentPlayer(created.id);
     toast('Benvenuto ' + clean + '! Sei stato aggiunto ai giocatori.');
@@ -290,21 +296,23 @@ async function stepCount(w, which, delta) {
   if (existing.length) {
     await safe(() => sb.from('puntate').update(patch).eq('settimana', w), 'puntate');
   } else if (players.length) {
+    const targetPlayerId = currentPlayerId ?? players[0].id;
     const { c1 } = getCollaborators();
-    await safe(() => sb.from('puntate').upsert({
+    await safe(() => sb.from('puntate').insert({
+      id: nextBetId(),
       settimana: w,
-      giocatore: players[0].id,
+      giocatore: targetPlayerId,
       frase_1: c1.id,
-      puntata_c1: null,
-      puntata_c2: null,
+      puntata_c1: 0,
+      puntata_c2: 0,
       conteggio_c1: which === 'c1' ? nextVal : 0,
       conteggio_c2: which === 'c2' ? nextVal : 0,
       chiusa: false
-    }, { onConflict: 'settimana,giocatore' }), 'puntate');
+    }), 'puntate');
   }
 }
 
-// Salva o aggiorna la puntata SOLO se playerId corrisponde all'utente attualmente selezionato su questo dispositivo
+// Salva o aggiorna la puntata SOLO se playerId corrisponde all'utente selezionato su questo dispositivo
 async function saveBet(w, playerId, inp1, inp2) {
   if (playerId !== currentPlayerId) {
     toast('Puoi modificare solo la tua puntata.');
@@ -316,16 +324,17 @@ async function saveBet(w, playerId, inp1, inp2) {
   const currentCounts = counts(w);
   const existing = betsRows.find(r => r.settimana === w && r.giocatore === playerId);
 
+  // "puntata_c1" non accetta NULL sul DB: se vuoto impostiamo 0; "puntata_c2" usa 0 se vuoto
   const parseNum = (inp, fallback) => {
-    if (inp.value === '') return null;
+    if (inp.value === '') return 0;
     const n = parseInt(inp.value, 10);
-    return Number.isNaN(n) ? (fallback ?? null) : Math.max(0, n);
+    return Number.isNaN(n) ? (fallback ?? 0) : Math.max(0, n);
   };
 
-  const p1 = parseNum(inp1, existing?.puntata_c1);
-  const p2 = parseNum(inp2, existing?.puntata_c2);
+  const p1 = parseNum(inp1, existing?.puntata_c1 ?? 0);
+  const p2 = parseNum(inp2, existing?.puntata_c2 ?? 0);
 
-  await safe(() => sb.from('puntate').upsert({
+  const payload = {
     settimana: w,
     giocatore: playerId,
     frase_1: existing?.frase_1 || c1.id,
@@ -334,7 +343,14 @@ async function saveBet(w, playerId, inp1, inp2) {
     conteggio_c1: existing?.conteggio_c1 ?? currentCounts.c1,
     conteggio_c2: existing?.conteggio_c2 ?? currentCounts.c2,
     chiusa: existing?.chiusa ?? false
-  }, { onConflict: 'settimana,giocatore' }), 'puntate');
+  };
+
+  // Aggiorna la riga esistente per "id" oppure inserisce una nuova riga
+  if (existing && existing.id != null) {
+    await safe(() => sb.from('puntate').update(payload).eq('id', existing.id), 'puntate');
+  } else {
+    await safe(() => sb.from('puntate').insert({ id: nextBetId(), ...payload }), 'puntate');
+  }
 }
 
 // Calcola la classifica di errore per la settimana w rispetto ai conteggi reali n = { c1, c2 }
@@ -487,7 +503,6 @@ function betsView() {
     )),
     h('tbody', {}, players.map(p => {
       const isMe = p.id === currentPlayerId;
-      // Solo l'utente selezionato può modificare la propria puntata (la domenica oppure con sblocco attivo)
       const canEditThisRow = isMe && (W.bet || override) && !closed;
 
       const b = betsRows.find(r => r.settimana === w && r.giocatore === p.id) || {};
@@ -512,7 +527,6 @@ function betsView() {
 
       const r = rows.find(x => x.playerId === p.id);
       const isWin = wins.some(x => x.playerId === p.id) && r;
-
       const rowClass = [isWin ? 'win' : '', isMe ? 'me' : 'other'].filter(Boolean).join(' ');
 
       return h('tr', { class: rowClass },
